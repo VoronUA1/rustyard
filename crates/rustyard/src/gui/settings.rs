@@ -186,11 +186,16 @@ impl Rustyard {
             caps(t, t.settings_appearance()),
             group(vec![
                 setting(t.settings_theme().into(), vec![], Some(segments.into())),
-                setting(
-                    t.settings_language().into(),
-                    vec![muted(t, lang_note).size(12)],
-                    Some(lang_segments.into()),
-                ),
+                column![
+                    column![
+                        text(t.settings_language()).size(14.5).font(t.semibold_font()),
+                        muted(t, lang_note).size(12),
+                    ]
+                    .spacing(2),
+                    lang_segments,
+                ]
+                .spacing(8)
+                .into(),
             ]),
             Space::new().height(4),
             caps(t, t.settings_oxidize()),

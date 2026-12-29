@@ -207,6 +207,7 @@ impl I18n {
             LanguageChoice::ZhCn => Locale::ZhCn.native_name(),
             LanguageChoice::Ja => Locale::Ja.native_name(),
             LanguageChoice::Ru => Locale::Ru.native_name(),
+            LanguageChoice::Uk => Locale::Uk.native_name(),
         }
     }
 
@@ -253,7 +254,7 @@ impl I18n {
 
     pub(super) fn app_count(self, count: usize) -> String {
         match self.locale {
-            Locale::Ru if !(11..=14).contains(&(count % 100)) => match count % 10 {
+            Locale::Ru | Locale::Uk if !(11..=14).contains(&(count % 100)) => match count % 10 {
                 1 => self.common_app_count_one(count),
                 2..=4 => self.common_app_count_few(count),
                 _ => self.common_app_count_many(count),
@@ -265,7 +266,11 @@ impl I18n {
 
     pub(super) fn sidebar_footer(self, count: usize, status: SyncStatus) -> String {
         let status = self.sync_status(status);
-        if count == 1 {
+        let one = match self.locale {
+            Locale::Ru | Locale::Uk => count % 10 == 1 && count % 100 != 11,
+            _ => count == 1,
+        };
+        if one {
             self.sidebar_footer_one(status)
         } else {
             self.sidebar_footer_many(count, status)
@@ -303,7 +308,7 @@ impl I18n {
 
     pub(super) fn decimal(self, value: f64) -> String {
         let text = format!("{value:.1}");
-        if self.locale == Locale::Ru {
+        if matches!(self.locale, Locale::Ru | Locale::Uk) {
             text.replace('.', ",")
         } else {
             text
@@ -323,7 +328,7 @@ impl I18n {
                 let mb = if *size > 0 {
                     let size = self.common_mb(self.decimal(*size as f64 / 1_048_576.0));
                     match self.locale {
-                        Locale::En | Locale::Ru => format!(" ({size})"),
+                        Locale::En | Locale::Ru | Locale::Uk => format!(" ({size})"),
                         Locale::ZhCn | Locale::Ja => format!("（{size}）"),
                     }
                 } else {
@@ -361,7 +366,7 @@ impl I18n {
     fn join_list<'a>(self, items: impl IntoIterator<Item = &'a str>, and: bool) -> String {
         let items: Vec<&str> = items.into_iter().collect();
         let sep = match self.locale {
-            Locale::En | Locale::Ru => ", ",
+            Locale::En | Locale::Ru | Locale::Uk => ", ",
             Locale::ZhCn | Locale::Ja => "、",
         };
         match items.as_slice() {
@@ -560,6 +565,7 @@ mod tests {
         assert!(MISSING_ZH_CN.is_empty(), "missing in zh-CN.toml: {MISSING_ZH_CN:?}");
         assert!(MISSING_RU.is_empty(), "missing in ru.toml: {MISSING_RU:?}");
         assert!(MISSING_JA.is_empty(), "missing in ja.toml: {MISSING_JA:?}");
+        assert!(MISSING_UK.is_empty(), "missing in uk.toml: {MISSING_UK:?}");
     }
 
     #[test]
@@ -603,6 +609,12 @@ mod tests {
         assert_eq!(I18n::en().app_count(21), "21 apps");
         assert_eq!(I18n::new(Locale::ZhCn).app_count(2), "2 个应用");
         assert_eq!(I18n::new(Locale::Ja).app_count(21), "21 個のアプリ");
+        let uk = I18n::new(Locale::Uk);
+        for (count, expected) in [(0, "0 застосунків"), (1, "1 застосунок"), (2, "2 застосунки"), (4, "4 застосунки"), (5, "5 застосунків"), (11, "11 застосунків"), (21, "21 застосунок"), (22, "22 застосунки"), (25, "25 застосунків"), (101, "101 застосунок"), (111, "111 застосунків")] {
+            assert_eq!(uk.app_count(count), expected);
+        }
+        assert_eq!(uk.and_list(["a", "b", "c"]), "a, b і c");
+        assert_eq!(uk.decimal(2.5), "2,5");
     }
 
     #[test]
@@ -641,6 +653,7 @@ mod tests {
         assert_eq!(zh.language_choice(LanguageChoice::En), "English");
         assert_eq!(en.language_choice(LanguageChoice::ZhCn), "简体中文");
         assert_eq!(en.language_choice(LanguageChoice::Ja), "日本語");
+        assert_eq!(en.language_choice(LanguageChoice::Uk), "Українська");
     }
 
     #[test]

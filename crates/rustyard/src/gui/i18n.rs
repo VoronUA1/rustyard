@@ -569,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn russian_counts_keep_the_number_and_agree_with_it() {
+    fn localized_counts_keep_the_number_and_agree_with_it() {
         let ru = I18n::new(Locale::Ru);
         for (count, expected) in [
             (0, "0 приложений"),
@@ -613,7 +613,7 @@ mod tests {
         for (count, expected) in [(0, "0 застосунків"), (1, "1 застосунок"), (2, "2 застосунки"), (4, "4 застосунки"), (5, "5 застосунків"), (11, "11 застосунків"), (21, "21 застосунок"), (22, "22 застосунки"), (25, "25 застосунків"), (101, "101 застосунок"), (111, "111 застосунків")] {
             assert_eq!(uk.app_count(count), expected);
         }
-        assert_eq!(uk.and_list(["a", "b", "c"]), "a, b і c");
+        assert_eq!(uk.and_list(["a", "b", "c"]), "a, b та c");
         assert_eq!(uk.decimal(2.5), "2,5");
     }
 

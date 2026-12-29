@@ -429,7 +429,7 @@ fn empty_search<'a>(t: I18n, query: &str) -> Element<'a, Message> {
 impl Rustyard {
     pub(super) fn action<'a>(&'a self, app: &'a App) -> Element<'a, Message> {
         let t = self.t();
-        let width = if matches!(t.locale(), Locale::Ja | Locale::Ru | Locale::Uk | Locale::Uk) {
+        let width = if matches!(t.locale(), Locale::Ja | Locale::Ru | Locale::Uk) {
             104
         } else {
             84

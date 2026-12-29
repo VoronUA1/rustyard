@@ -601,7 +601,19 @@ mod tests {
         assert_eq!(I18n::new(Locale::ZhCn).app_count(2), "2 个应用");
         assert_eq!(I18n::new(Locale::Ja).app_count(21), "21 個のアプリ");
         let uk = I18n::new(Locale::Uk);
-        for (count, expected) in [(0, "0 застосунків"), (1, "1 застосунок"), (2, "2 застосунки"), (4, "4 застосунки"), (5, "5 застосунків"), (11, "11 застосунків"), (21, "21 застосунок"), (22, "22 застосунки"), (25, "25 застосунків"), (101, "101 застосунок"), (111, "111 застосунків")] {
+        for (count, expected) in [
+            (0, "0 застосунків"),
+            (1, "1 застосунок"),
+            (2, "2 застосунки"),
+            (4, "4 застосунки"),
+            (5, "5 застосунків"),
+            (11, "11 застосунків"),
+            (21, "21 застосунок"),
+            (22, "22 застосунки"),
+            (25, "25 застосунків"),
+            (101, "101 застосунок"),
+            (111, "111 застосунків"),
+        ] {
             assert_eq!(uk.app_count(count), expected);
         }
         assert_eq!(uk.and_list(["a", "b", "c"]), "a, b та c");
@@ -622,7 +634,8 @@ mod tests {
             (111, "111 застосунків"),
         ] {
             assert!(
-                uk.sidebar_footer(count, SyncStatus::Cached).starts_with(&format!("{expected} · ")),
+                uk.sidebar_footer(count, SyncStatus::Cached)
+                    .starts_with(&format!("{expected} · ")),
                 "wrong Ukrainian sidebar count for {count}"
             );
         }

@@ -470,7 +470,7 @@ dialog_managed_update_with = "{advice} Замініть його на `{command}
 
 onboard_skip_browse = "Пропустити, просто переглянути"
 onboard_continue_bg = "Продовжувати у фоновому режимі"
-onboard_welcome_headline = "Давайте зробимо це {accent}."
+onboard_welcome_headline = "Давай перетворимо цей {machine} на {accent}."
 onboard_welcome_accent = "окислюватися"
 onboard_welcome_lead = "Rustyard знаходить швидші та безпечніші версії програм, якими ви вже користуєтеся, написані на Rust, і замінює ними ваші поточні версії. Це займає приблизно 20 секунд. Нічого не змінюється, доки ви цього не скажете."
 onboard_scan_done = "Перегляд завершено."

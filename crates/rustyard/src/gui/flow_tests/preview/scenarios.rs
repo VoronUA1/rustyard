@@ -42,9 +42,9 @@ impl Run {
         }
         let area = Rectangle::with_size(self.size);
         for (choice, name) in [
-            (LanguageChoice::Ru, "05-ru"),
+            (LanguageChoice::Uk, "05-uk"),
             (LanguageChoice::En, "06-en"),
-            (LanguageChoice::Ru, "07-ru"),
+            (LanguageChoice::Uk, "07-uk"),
         ] {
             self.select(&mut settings, choice, area, name)?;
             self.send(&mut card, Message::SetLanguage(choice))?;
@@ -61,7 +61,7 @@ impl Run {
         restarted.config = Config::load(&restarted.paths);
         self.send(&mut restarted, Message::Nav(Page::Settings))?;
         self.step(&restarted, "settings", "08-restart")?;
-        if restarted.locale() != Locale::Ru || restarted.config.theme != self.opts.theme {
+        if restarted.locale() != Locale::Uk || restarted.config.theme != self.opts.theme {
             return Err("language or theme was lost after restart".into());
         }
         let row = self.geometry.locate("English", area)?;

@@ -265,16 +265,7 @@ impl I18n {
     }
 
     pub(super) fn sidebar_footer(self, count: usize, status: SyncStatus) -> String {
-        let status = self.sync_status(status);
-        let one = match self.locale {
-            Locale::Ru | Locale::Uk => count % 10 == 1 && count % 100 != 11,
-            _ => count == 1,
-        };
-        if one {
-            self.sidebar_footer_one(status)
-        } else {
-            self.sidebar_footer_many(count, status)
-        }
+        format!("{} · {}", self.app_count(count), self.sync_status(status))
     }
 
     pub(super) fn credits_summary(self) -> String {
@@ -614,6 +605,27 @@ mod tests {
             assert_eq!(uk.app_count(count), expected);
         }
         assert_eq!(uk.and_list(["a", "b", "c"]), "a, b та c");
+        assert_eq!(
+            uk.apps_results_many(21, "Кіт"),
+            "Кількість результатів за запитом «Кіт» — 21"
+        );
+        for (count, expected) in [
+            (0, "0 застосунків"),
+            (1, "1 застосунок"),
+            (2, "2 застосунки"),
+            (4, "4 застосунки"),
+            (5, "5 застосунків"),
+            (11, "11 застосунків"),
+            (21, "21 застосунок"),
+            (22, "22 застосунки"),
+            (101, "101 застосунок"),
+            (111, "111 застосунків"),
+        ] {
+            assert!(
+                uk.sidebar_footer(count, SyncStatus::Cached).starts_with(&format!("{expected} · ")),
+                "wrong Ukrainian sidebar count for {count}"
+            );
+        }
         assert_eq!(uk.decimal(2.5), "2,5");
     }
 

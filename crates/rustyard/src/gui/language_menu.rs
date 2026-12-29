@@ -236,6 +236,8 @@ mod tests {
                 ("GLI", LanguageChoice::En),
                 ("zh_CN.UTF-8", LanguageChoice::ZhCn),
                 ("ru-RU", LanguageChoice::Ru),
+                ("türk", LanguageChoice::Tr),
+                ("tr-TR", LanguageChoice::Tr),
             ] {
                 assert_eq!(matching_choices(t, query), [expected], "{locale:?} {query}");
             }

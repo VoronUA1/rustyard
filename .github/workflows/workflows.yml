@@ -3,11 +3,12 @@ name: Workflows
 # A tag can be moved to other code; a commit cannot. Dependabot keeps the
 # pinned commits current.
 on:
-  pull_request:
-    paths: [".github/workflows/**", ".github/triage/**"]
+  workflow_dispatch:
   push:
-    branches: [main]
-    paths: [".github/workflows/**", ".github/triage/**"]
+    branches:
+      - main
+      - localization/ukrainian
+  pull_request:
 
 permissions:
   contents: read

@@ -398,7 +398,7 @@ impl I18n {
             parts.push(self.needs_cov_unknown(self.feature_names(index, &c.unknown, true)));
         }
         let sep = match self.locale {
-            Locale::En | Locale::Ru => ", ",
+            Locale::En | Locale::Ru | Locale::Uk => ", ",
             Locale::ZhCn | Locale::Ja => "、",
         };
         parts.join(sep)
@@ -663,7 +663,11 @@ mod tests {
         assert_eq!(en.locale(), Locale::En);
         assert_eq!(en.ui_font(), super::super::style::UI);
         let ru = I18n::new(Locale::Ru);
+        let uk = I18n::new(Locale::Uk);
         assert_eq!(ru.ui_font(), en.ui_font());
+        assert_eq!(uk.ui_font(), en.ui_font());
+        assert_eq!(uk.medium_font(), en.medium_font());
+        assert_eq!(uk.semibold_font(), en.semibold_font());
         assert_eq!(ru.medium_font(), en.medium_font());
         assert_eq!(ru.semibold_font(), en.semibold_font());
         assert_eq!(en.medium_font(), super::super::style::MEDIUM);
@@ -718,6 +722,18 @@ mod tests {
                     "Обзор",
                     "22 приложения",
                     "Мои приложения",
+                    "1,5\u{a0}МБ",
+                ],
+            ),
+            (
+                I18n::new(Locale::Uk),
+                [
+                    "Українська",
+                    "Установити",
+                    "Налаштування",
+                    "Огляд",
+                    "22 застосунки",
+                    "Мої застосунки",
                     "1,5\u{a0}МБ",
                 ],
             ),

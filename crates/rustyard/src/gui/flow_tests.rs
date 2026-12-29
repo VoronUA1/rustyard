@@ -543,6 +543,11 @@ fn switching_language_updates_resolved_locale_and_labels() {
     assert_eq!(app.t().sync_status(app.sync_status), "cached");
     assert_eq!(app.busy_label("eza").as_deref(), Some("Installing…"));
 
+    let _ = app.update(Message::SetLanguage(LanguageChoice::Uk));
+    assert_eq!(app.locale(), Locale::Uk);
+    assert_eq!(app.t().language_choice(LanguageChoice::Uk), "Українська");
+    assert_eq!(Config::load(&app.paths).language, LanguageChoice::Uk);
+
     let _ = app.update(Message::SetLanguage(LanguageChoice::System));
     assert_eq!(app.locale(), Locale::ZhCn);
     assert_eq!(app.t().sync_status(app.sync_status), "已缓存");

@@ -207,6 +207,7 @@ mod tests {
             I18n::new(Locale::ZhCn),
             I18n::new(Locale::Ja),
             I18n::new(Locale::Ru),
+            I18n::new(Locale::Uk),
         );
         assert_eq!(en.beyond_title(), "Beyond Rust");
         assert_eq!(zh.beyond_title(), "Rust 之外");

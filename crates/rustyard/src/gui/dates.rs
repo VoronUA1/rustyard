@@ -33,6 +33,13 @@ pub(super) fn day_in(locale: Locale, stamp: &str) -> Option<String> {
     }
     Some(match locale {
         Locale::En => format!("{name} {day}, {year}"),
+        Locale::Uk => {
+            let months = [
+                "січ.", "лют.", "бер.", "квіт.", "трав.", "черв.",
+                "лип.", "серп.", "верес.", "жовт.", "листоп.", "груд.",
+            ];
+            format!("{day} {} {year} р.", months[month - 1])
+        }
         Locale::Ru => {
             let months = [
                 "янв.",

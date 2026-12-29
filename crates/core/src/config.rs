@@ -98,7 +98,7 @@ pub enum LanguageChoice {
 }
 
 impl LanguageChoice {
-    pub const ALL: [LanguageChoice; 6] = [
+    pub const ALL: [LanguageChoice; 7] = [
         LanguageChoice::System,
         LanguageChoice::En,
         LanguageChoice::ZhCn,

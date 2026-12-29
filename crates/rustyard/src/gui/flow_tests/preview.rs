@@ -1,7 +1,12 @@
+mod diff;
 mod driver;
 mod matrix;
+
+mod capture;
 mod scenarios;
 mod screens;
+
+mod doctor;
 
 use screens::Screen;
 
@@ -48,12 +53,32 @@ struct Options {
         help = "Repeat to interact after a frame: click:LABEL, at:X,Y, scroll:PIXELS, back or cancel"
     )]
     step: Vec<String>,
+    #[arg(long, requires = "screen", value_name = "LABEL", value_parser = clap::builder::NonEmptyStringValueParser::new(), help = "Reveal and crop a label on the final screen")]
+    capture: Option<String>,
+    #[arg(long, requires = "capture", value_parser = clap::value_parser!(u32).range(1..), help = "Select a repeated label in layout order, starting at 1")]
+    occurrence: Option<u32>,
+    #[arg(
+        long,
+        requires = "capture",
+        help = "Crop the enclosing widget N levels up instead of just its label"
+    )]
+    parent: Option<u8>,
+    #[arg(long, requires = "capture", help = "Crop margin in logical pixels (default 6)")]
+    padding: Option<u16>,
     #[arg(long, value_enum, help = "Run a regression scenario (default language-switch)")]
     scenario: Option<Scenario>,
     #[arg(long, visible_alias = "locale", default_value = "ru-RU", value_parser = parse_system)]
     system: Locale,
     #[arg(long, default_value = "dark", value_parser = parse_theme)]
     theme: ThemeChoice,
+    #[arg(long, help = "Annotate text overflow, overlap and window clipping")]
+    doctor: bool,
+    #[arg(
+        long,
+        requires = "doctor",
+        help = "Fail after saving the report if any layout issues were found"
+    )]
+    fail_on_issues: bool,
     #[arg(long, default_value = "860x560", value_parser = parse_size)]
     size: Size,
     #[arg(long, default_value = "1", value_parser = parse_scale)]
@@ -64,6 +89,26 @@ struct Options {
     timeout_ms: u64,
     #[arg(long)]
     compare: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "RUN_OR_PNG",
+        conflicts_with = "compare",
+        help = "Compare every frame with a completed run or the final frame with a PNG"
+    )]
+    diff: Option<PathBuf>,
+    #[arg(
+        long,
+        requires = "diff",
+        help = "Ignore per-channel differences up to N (0–255, default 0)",
+        value_name = "N"
+    )]
+    tolerance: Option<u8>,
+    #[arg(
+        long,
+        requires = "diff",
+        help = "Fail after writing the full report if any pixels changed"
+    )]
+    fail_on_diff: bool,
 }
 
 fn parse_system(tag: &str) -> Result<Locale, String> {
@@ -105,6 +150,7 @@ pub(in crate::gui) fn require_live(effect: &str) {
 struct Run {
     out: PathBuf,
     opts: Options,
+    doctor: doctor::Report,
     index: Arc<Index>,
     renderer: iced::Renderer,
     tree: Tree,
@@ -159,6 +205,7 @@ fn run() -> Result<(), String> {
         size: opts.size,
         geometry: Geometry::default(),
         opts,
+        doctor: doctor::Report::default(),
         index,
         renderer: visual::software_renderer(),
         tree: Tree::empty(),
@@ -195,16 +242,24 @@ impl Run {
         if self.opts.matrix != matches!(self.opts.scenario, Some(Scenario::All)) {
             return Err("use --scenario all and --matrix together".into());
         }
-        if let Some(dir) = &mut self.opts.compare {
+        let pixel_diff = self.opts.diff.is_some();
+        if let Some(dir) = self.opts.compare.as_mut().or(self.opts.diff.as_mut()) {
             if dir.is_relative() {
                 *dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(&*dir);
             }
-            if !dir.join("success.json").is_file() {
+            if pixel_diff && !dir.is_dir() {
+                if !dir.is_file() {
+                    return Err(format!("missing reference run or PNG: {}", dir.display()));
+                }
+            } else if !dir.join("success.json").is_file() {
                 return Err(format!("missing completed reference run: {}", dir.display()));
             }
         }
         if let Some(screen) = self.opts.screen {
             self.single(screen)?;
+            if let Some(label) = &self.opts.capture {
+                self.crop(label)?;
+            }
         } else {
             match self.opts.scenario.unwrap_or(Scenario::LanguageSwitch) {
                 Scenario::LanguageSwitch => self.language_switch()?,
@@ -213,11 +268,23 @@ impl Run {
                 Scenario::All => matrix::render(self)?,
             }
         }
+        if self.opts.doctor {
+            self.doctor.finish(&self.out, self.opts.fail_on_issues)?;
+        }
         if let Some(dir) = &self.opts.compare {
             let previous = read_json(dir.join("success.json"))?;
             if previous["frames"] != json!(self.frames) {
                 return Err("reference frame list differs".into());
             }
+        }
+        if let Some(reference) = &self.opts.diff {
+            diff::report(
+                &self.out,
+                &self.frames,
+                reference,
+                self.opts.tolerance.unwrap_or(0),
+                self.opts.fail_on_diff,
+            )?;
         }
         Ok(())
     }

@@ -100,6 +100,15 @@ impl Run {
         write_json(self.out.join(&filename), &data)?;
         self.frames.push(name.into());
         self.log(json!({"frame":name,"warnings":data["geometry"]["warnings"]}))?;
+        if self.opts.doctor {
+            let mut frame = data;
+            if let Some(foreground) = self.geometry.foreground_json() {
+                frame["geometry"] = foreground;
+            }
+            let image = ::image::RgbaImage::from_raw(pixels.width, pixels.height, bytes)
+                .ok_or("invalid screenshot dimensions")?;
+            self.doctor.record(&self.out, name, &frame, image)?;
+        }
         if let Some(dir) = &self.opts.compare {
             let expected = read_json(dir.join(&filename))?;
             let data = read_json(self.out.join(filename))?;
@@ -148,6 +157,7 @@ impl Run {
             Message::Query(_) => "Query",
             Message::HideProgram(_) => "HideProgram",
             Message::ShowHiddenPrograms => "ShowHiddenPrograms",
+            Message::LanguageMenu(_) => "LanguageMenu",
             Message::SetLanguage(_) => "SetLanguage",
             Message::Cancel => "Cancel",
             other => return Err(format!("blocked unexpected message {other:?}")),
@@ -157,7 +167,7 @@ impl Run {
         self.drain(app, task)
     }
 
-    pub(super) fn drain(&mut self, app: &Rustyard, task: Task<Message>) -> Result<(), String> {
+    pub(super) fn drain(&mut self, app: &mut Rustyard, task: Task<Message>) -> Result<(), String> {
         let Some(mut pending) = iced_runtime::task::into_stream(task) else {
             return Ok(());
         };
@@ -189,6 +199,9 @@ impl Run {
                         }
                     }
                 }
+                Some(Some(Effect::Output(message @ Message::LanguageMenu(language_menu::Action::Show(_))))) => {
+                    self.process(app, message, "widget")?;
+                }
                 Some(Some(effect)) => return Err(format!("blocked unexpected runtime effect {effect:?}")),
             }
         }
@@ -216,6 +229,11 @@ impl Run {
                     &mut Shell::new(&mut messages),
                     &Rectangle::with_size(self.size),
                 );
+                if app.language_menu.is_some()
+                    && let Some(message) = language_menu::shortcut(event)
+                {
+                    messages.push(message);
+                }
             }
         }
         let count = messages.len();
@@ -223,6 +241,16 @@ impl Run {
             self.process(app, message, "widget")?;
         }
         Ok(count)
+    }
+
+    pub(super) fn type_text(&mut self, app: &mut Rustyard, at: Point, text: &str) -> Result<usize, String> {
+        self.events(
+            app,
+            at,
+            [Event::InputMethod(iced::advanced::input_method::Event::Commit(
+                text.into(),
+            ))],
+        )
     }
 
     pub(super) fn click(&mut self, app: &mut Rustyard, bounds: Rectangle) -> Result<usize, String> {

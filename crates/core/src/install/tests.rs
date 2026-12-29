@@ -270,6 +270,17 @@ fn someone_elses_program_is_never_removed_or_overwritten() {
     fs::remove_file(&link).unwrap();
     fs::write(&link, "own").unwrap();
     assert!(install("three").unwrap_err().0.contains("was changed"));
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = fs::OpenOptions::new().read(true).share_mode(0).open(&link).unwrap();
+        let said = install("three").unwrap_err().0;
+        assert!(
+            said.contains("could not read") && !said.contains("was changed"),
+            "{said}"
+        );
+        drop(held);
+    }
     let out = uninstall(&r, &paths, false).unwrap();
     assert_eq!(out.kept, std::slice::from_ref(&link));
     assert_eq!(fs::read_to_string(&link).unwrap(), "own");
@@ -334,6 +345,7 @@ fn updates_compare_versions() {
         incumbents: vec![],
         rustyard: None,
         blocked: vec![],
+        accepted: vec![],
         features: vec![],
     };
     let r = Receipt {
@@ -406,6 +418,7 @@ fn package_installs_update_through_their_manager() {
         incumbents: vec![],
         rustyard: None,
         blocked: vec![],
+        accepted: vec![],
         features: vec![],
     };
     assert_eq!(updates(&index, std::slice::from_ref(&r)).len(), 1);
@@ -807,6 +820,30 @@ fn stopping_to_manage_an_app_leaves_it_to_its_package_manager() {
 }
 
 #[test]
+fn another_failed_swap_keeps_the_only_copy_from_an_interrupted_update() {
+    let dir = crate::archive::tests::temp_dir("swap interrupted");
+    let dst = dir.join("app");
+    let previous = dir.join(format!(".app.old-{}", std::process::id()));
+    fs::create_dir(&previous).unwrap();
+    fs::write(previous.join("v"), "old").unwrap();
+    let unrelated = dir.join(".other.old-123");
+    fs::write(&unrelated, "other").unwrap();
+
+    assert!(swap_into(&dir.join("missing"), &dst).is_err());
+    assert_eq!(fs::read_to_string(previous.join("v")).unwrap(), "old");
+    assert!(!dst.exists());
+
+    let staged = dir.join("next");
+    fs::create_dir(&staged).unwrap();
+    fs::write(staged.join("v"), "next").unwrap();
+    swap_into(&staged, &dst).unwrap();
+    assert_eq!(fs::read_to_string(dst.join("v")).unwrap(), "next");
+    assert!(!previous.exists());
+    assert_eq!(fs::read_to_string(unrelated).unwrap(), "other");
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn a_failed_swap_keeps_the_old_version() {
     let dir = crate::archive::tests::temp_dir("swap fails");
     let dst = dir.join("app");
@@ -937,6 +974,35 @@ fn tidies_what_interrupted_installs_left() {
     tidy_at(&paths, now);
     assert!(!killed.exists() && !expired.exists());
     assert!(running.exists() && other.exists() && recent.exists());
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+#[cfg(windows)]
+fn a_file_the_antivirus_blocked_is_not_called_changed() {
+    let path = Path::new(r"C:\bin\tool.exe");
+    for code in [225, 226] {
+        let said = place::unreadable("Tool", path, &std::io::Error::from_raw_os_error(code)).0;
+        assert!(said.starts_with(r"your antivirus blocked C:\bin\tool.exe."), "{said}");
+    }
+    let said = place::unreadable("Tool", path, &std::io::Error::from_raw_os_error(5)).0;
+    assert!(said.starts_with(r"could not read C:\bin\tool.exe"), "{said}");
+}
+
+#[test]
+fn opening_an_app_whose_program_is_gone_says_so() {
+    let dir = crate::archive::tests::temp_dir("gone");
+    let program = dir.join("tool.exe");
+    let r = Receipt {
+        launch: Some(program.clone()),
+        gui: true,
+        ..receipt(Method::Managed { format: Format::Binary })
+    };
+    let said = launch(&r, None, &[]).unwrap_err().0;
+    assert!(
+        said.contains("antivirus") && said.contains(&program.display().to_string()),
+        "{said}"
+    );
     fs::remove_dir_all(dir).ok();
 }
 

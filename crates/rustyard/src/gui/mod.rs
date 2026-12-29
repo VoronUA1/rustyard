@@ -7,6 +7,7 @@ mod dates;
 mod dialog;
 mod i18n;
 mod icons;
+mod language_menu;
 mod library;
 mod needs;
 mod onboard;
@@ -274,6 +275,7 @@ enum Message {
     HideProgram(String),
     ShowHiddenPrograms,
     SetTheme(ThemeChoice),
+    LanguageMenu(language_menu::Action),
     SetLanguage(LanguageChoice),
     UsePackageManagers(bool),
     InstallWith(Option<Manager>),
@@ -327,6 +329,7 @@ struct Rustyard {
     list_offset: f32,
     system_dark: Option<bool>,
     system_locale: Locale,
+    language_menu: Option<language_menu::Menu>,
     busy: HashMap<String, &'static str>,
     progress: HashMap<String, Progress>,
     plans: HashMap<String, Result<Plan, String>>,
@@ -1043,6 +1046,7 @@ impl Rustyard {
             receipts,
             page: Page::Discover,
             detail: None,
+            language_menu: None,
             query: String::new(),
             searched: std::cell::RefCell::new(None),
             offered: std::cell::RefCell::new(None),
@@ -1102,7 +1106,11 @@ impl Rustyard {
             iced::system::theme_changes().map(Message::SystemTheme),
             iced::window::resize_events().map(|(_, size)| Message::Resized(size.width)),
             iced::window::close_requests().map(|_| Message::Window(chrome::Op::Close)),
-            iced::keyboard::listen().filter_map(shortcut),
+            if self.language_menu.is_some() && !self.modal() {
+                iced::event::listen_with(|event, _, _| language_menu::shortcut(event))
+            } else {
+                iced::keyboard::listen().filter_map(shortcut)
+            },
             iced::event::listen_with(mouse_shortcut),
             if moving {
                 iced::window::frames().map(Message::Tick)
@@ -1406,6 +1414,9 @@ impl Rustyard {
             None => self.body(),
         };
         let mut layers = stack![base].width(FILL).height(FILL);
+        if let Some(menu) = &self.language_menu {
+            layers = layers.push(menu.view(self.t(), self.config.language));
+        }
         let toasts = self.toasts();
         if !toasts.is_empty() {
             let toast = Column::with_children(toasts).spacing(10).align_x(Alignment::End);
@@ -1429,6 +1440,8 @@ impl Rustyard {
         };
         if let Some(modal) = modal {
             let dialog = container(modal).padding(24).max_width(580).style(style::panel);
+            #[cfg(test)]
+            let dialog = dialog.id(visual::DIALOG);
             layers = layers.push(opaque(
                 container(dialog)
                     .width(FILL)

@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Once;
 
+pub(super) const DIALOG: &str = "preview-dialog";
+
 pub(crate) fn load_fonts() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
@@ -60,10 +62,13 @@ struct Label {
     text: String,
     bounds: Rectangle,
     visible: Option<Rectangle>,
+    clip: Rectangle,
+    parents: Vec<Rectangle>,
 }
 
 #[derive(Default)]
 pub(crate) struct Geometry {
+    parents: Vec<Rectangle>,
     viewport: Viewport,
     nested: Option<Viewport>,
     labels: Vec<Label>,
@@ -72,6 +77,8 @@ pub(crate) struct Geometry {
     scrolled: bool,
     measurements: HashMap<String, VecDeque<Size>>,
     warnings: Vec<Value>,
+    foreground: (usize, usize, usize),
+    container: Option<Rectangle>,
 }
 
 fn rect(b: Rectangle) -> [f32; 4] {
@@ -115,12 +122,47 @@ impl Geometry {
     pub(crate) fn locate(&self, label: &str, area: Rectangle) -> Result<Rectangle, String> {
         unique(
             &format!("label {label:?} in {area:?}"),
-            self.labels
+            self.labels[self.foreground.0..]
                 .iter()
                 .filter(|l| l.text == label)
                 .filter_map(|l| l.visible)
                 .filter(|b| b.is_within(&area)),
         )
+    }
+
+    pub(crate) fn target(
+        &self,
+        label: &str,
+        occurrence: Option<u32>,
+        parent: u8,
+    ) -> Result<(Rectangle, Rectangle), String> {
+        let matches: Vec<_> = self.labels[self.foreground.0..]
+            .iter()
+            .filter(|l| l.text == label)
+            .collect();
+        let hit = match (matches.as_slice(), occurrence) {
+            ([only], None) => Some(*only),
+            (_, Some(n)) if n > 0 => matches.get(n as usize - 1).copied(),
+            _ => None,
+        };
+        let Some(hit) = hit else {
+            if matches.is_empty() {
+                return Err(format!(
+                    "capture {label:?}: found 0 matching labels on the active screen"
+                ));
+            }
+            let areas = matches.iter().map(|l| rect(l.bounds)).collect::<Vec<_>>();
+            return Err(format!(
+                "capture {label:?}: found {} at {areas:?}. Use --occurrence between 1 and {}",
+                matches.len(),
+                matches.len()
+            ));
+        };
+        let bounds = std::iter::once(&hit.bounds)
+            .chain(hit.parents.iter().rev())
+            .nth(usize::from(parent))
+            .ok_or_else(|| format!("{label:?} has only {} parent containers", hit.parents.len()))?;
+        Ok((*bounds, hit.clip))
     }
 
     pub(crate) fn input(&self) -> Result<Rectangle, String> {
@@ -131,7 +173,7 @@ impl Geometry {
     }
 
     pub(crate) fn actions(&self, mut clickable: impl FnMut(iced::Point) -> bool) -> Vec<Value> {
-        self.labels
+        self.labels[self.foreground.0..]
             .iter()
             .filter_map(|label| {
                 let at = label.visible?.center();
@@ -145,8 +187,15 @@ impl Geometry {
     }
 
     pub(crate) fn json(&self) -> Value {
-        let texts: Vec<_> = self
-            .labels
+        self.json_from((0, 0, 0))
+    }
+
+    pub(crate) fn foreground_json(&self) -> Option<Value> {
+        (self.foreground != (0, 0, 0)).then(|| self.json_from(self.foreground))
+    }
+
+    fn json_from(&self, (labels, scrolls, warnings): (usize, usize, usize)) -> Value {
+        let texts: Vec<_> = self.labels[labels..]
             .iter()
             .filter_map(|l| Some(json!({"text": l.text, "bounds": rect(l.bounds), "visible": rect(l.visible?)})))
             .collect();
@@ -155,17 +204,20 @@ impl Geometry {
             .iter()
             .map(|&(search, b)| json!({"search": search, "visible": rect(b)}))
             .collect();
-        json!({"texts": texts, "inputs": inputs, "scrolls": self.scrolls, "warnings": self.warnings})
+        json!({"texts": texts, "inputs": inputs, "scrolls": &self.scrolls[scrolls..], "warnings": &self.warnings[warnings..]})
     }
 }
 
 impl Operation for Geometry {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        let depth = self.parents.len();
+        self.parents.extend(self.container.take());
         let previous = self.viewport;
         if let Some(viewport) = self.nested.take() {
             self.viewport = viewport;
         }
         operate(self);
+        self.parents.truncate(depth);
         self.viewport = previous;
     }
 
@@ -213,7 +265,16 @@ impl Operation for Geometry {
             text: text.into(),
             bounds,
             visible,
+            clip: self.viewport.clip,
+            parents: self.parents.clone(),
         });
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id == Some(&Id::new(DIALOG)) {
+            self.foreground = (self.labels.len(), self.scrolls.len(), self.warnings.len());
+        }
+        self.container = Some(bounds - self.viewport.offset);
     }
 }
 
@@ -263,6 +324,29 @@ fn a_narrow_button_reports_the_actual_paragraph_overflow() {
 }
 
 #[test]
+fn a_dialog_excludes_background_labels_from_layout_and_interaction() {
+    let mut geometry = Geometry::default();
+    let bounds = Rectangle::with_size(Size::new(80.0, 20.0));
+    geometry.text(None, bounds, "Behind");
+    geometry.warnings.push(json!({"text":"Behind"}));
+    geometry.scrolls.push(json!({"offscreen":true}));
+    assert!(geometry.foreground_json().is_none());
+    geometry.container(Some(&Id::new(DIALOG)), bounds);
+    geometry.text(None, bounds, "In front");
+    assert!(geometry.locate("Behind", bounds).is_err());
+    assert_eq!(geometry.locate("In front", bounds), Ok(bounds));
+    let actions = geometry.actions(|_| true);
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0]["label"], "In front");
+    let front = geometry.foreground_json().unwrap();
+    assert_eq!(front["texts"].as_array().unwrap().len(), 1);
+    assert_eq!(front["texts"][0]["text"], "In front");
+    assert_eq!(front["warnings"], json!([]));
+    assert_eq!(front["scrolls"], json!([]));
+    assert_eq!(geometry.json()["texts"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn scrolling_clips_text_and_leaves_siblings_in_place() {
     use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
     use iced::widget::{column, scrollable, text};
@@ -289,4 +373,26 @@ fn scrolling_clips_text_and_leaves_siblings_in_place() {
     assert_eq!(geometry.locate("third", area).unwrap().y, 30.0);
     assert_eq!(geometry.locate("footer", area).unwrap().y, 60.0);
     assert!(geometry.warnings.is_empty());
+    let (label, clip) = geometry.target("first", None, 0).unwrap();
+    assert_eq!((label.y, clip.y, clip.height), (-50., 0., 60.));
+}
+
+#[test]
+fn capture_requires_one_label_and_respects_the_dialog_and_parent() {
+    let mut geometry = Geometry::default();
+    let widget = Rectangle::with_size(Size::new(100., 40.));
+    let label = Rectangle::with_size(Size::new(80., 20.));
+    let second = label + Vector::new(0., 42.);
+    geometry.text(None, label, "Cancel");
+    geometry.text(None, label, "Background");
+    geometry.container(Some(&Id::new(DIALOG)), widget);
+    geometry.traverse(&mut |op| op.text(None, label, "Cancel"));
+    assert!(geometry.target("Background", None, 0).is_err());
+    assert_eq!(geometry.target("Cancel", None, 1).unwrap().0, widget);
+    assert!(geometry.target("Cancel", None, 2).is_err());
+    geometry.text(None, second, "Cancel");
+    assert!(geometry.target("Cancel", None, 0).is_err());
+    assert_eq!(geometry.target("Cancel", Some(2), 0).unwrap().0, second);
+    assert!(geometry.target("Cancel", Some(2), 1).is_err());
+    assert!(geometry.target("Cancel", Some(3), 0).is_err());
 }

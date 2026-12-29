@@ -90,6 +90,16 @@ fn frame(out: &Path, name: &str) -> Value {
     })
 }
 
+fn attach_doctor(out: &Path, report: &mut Value) -> Result<(), String> {
+    let path = out.join("doctor.json");
+    if path.is_file() {
+        let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["doctor"] = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["doctor_report"] = json!(path);
+    }
+    Ok(())
+}
+
 fn success(out: &Path, mut report: Value) -> Result<Value, String> {
     let Some(names) = report.get("frames") else {
         return Ok(report);
@@ -100,17 +110,37 @@ fn success(out: &Path, mut report: Value) -> Result<Value, String> {
     }
     let last = frames.last().ok_or("GUI preview produced no frames")?;
     report["ok"] = json!(true);
+    attach_doctor(out, &mut report)?;
     report["directory"] = json!(out);
     report["events"] = json!(out.join("events.jsonl"));
+    attach_diff(out, &mut report)?;
     report["png"] = last["png"].clone();
     report["metadata"] = last["metadata"].clone();
     report["frames"] = Value::Array(frames);
+    let path = out.join("capture.json");
+    if path.is_file() {
+        let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["capture"] = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
     Ok(report)
+}
+
+fn attach_diff(out: &Path, report: &mut Value) -> Result<(), String> {
+    let path = out.join("diff.json");
+    if path.is_file() {
+        let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["diff"] = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["diff_report"] = json!(path);
+    }
+    Ok(())
 }
 
 fn failure(out: Option<&Path>, error: &str) -> Value {
     let mut report = json!({"ok":false, "error":error});
     let Some(out) = out else { return report };
+    if let Err(e) = attach_diff(out, &mut report) {
+        report["diff_error"] = json!(e);
+    }
     report["directory"] = json!(out);
     let file = out.join("events.jsonl");
     if let Ok(events) = fs::read_to_string(&file) {
@@ -130,6 +160,9 @@ fn failure(out: Option<&Path>, error: &str) -> Value {
                 report["metadata"] = paths["metadata"].clone();
             }
         }
+    }
+    if let Err(e) = attach_doctor(out, &mut report) {
+        report["doctor_error"] = json!(e);
     }
     report
 }
@@ -199,6 +232,24 @@ mod tests {
     }
 
     #[test]
+    fn layout_report_is_returned_even_when_issues_fail_the_run() {
+        let out = std::env::temp_dir().join(format!("preview-doctor-{}", std::process::id()));
+        fs::create_dir(&out).unwrap();
+        let path = out.join("doctor.json");
+        let data = json!({"issues":1,"frames":[{"name":"settings","issues":[{"kind":"text-overflow"}]}]});
+        fs::write(&path, data.to_string()).unwrap();
+        let pass = success(&out, json!({"frames":["settings"]})).unwrap();
+        let fail = failure(Some(&out), "layout issue");
+        assert_eq!(pass["doctor_report"], json!(path));
+        assert_eq!(pass["doctor"], data);
+        assert_eq!(fail["doctor"], data);
+        assert_eq!(fail["ok"], false);
+        assert_eq!(fail["error"], "layout issue");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(out).unwrap();
+    }
+
+    #[test]
     fn catalog_and_help_pass_through_unchanged() {
         for value in [json!({"screens":["settings"],"apps":["bat"]}), json!({"help":true})] {
             assert_eq!(success(Path::new("."), value.clone()).unwrap(), value);
@@ -207,6 +258,23 @@ mod tests {
             failure(None, "invalid options"),
             json!({"ok":false,"error":"invalid options"})
         );
+    }
+
+    #[test]
+    fn pixel_differences_survive_a_strict_failure() {
+        let out = std::env::temp_dir().join(format!("preview-diff-{}", std::process::id()));
+        fs::create_dir(&out).unwrap();
+        let path = out.join("diff.json");
+        let diff = json!({"changed_frames":1,"frames":[{"name":"settings","changed_pixels":4}]});
+        fs::write(&path, diff.to_string()).unwrap();
+        let passed = success(&out, json!({"frames":["settings"]})).unwrap();
+        let failed = failure(Some(&out), "pixels differ");
+        assert_eq!(passed["diff_report"], json!(path));
+        assert_eq!(passed["diff"], diff);
+        assert_eq!(failed["diff"], diff);
+        assert_eq!(failed["ok"], false);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(out).unwrap();
     }
 
     #[test]

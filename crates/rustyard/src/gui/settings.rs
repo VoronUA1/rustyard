@@ -20,25 +20,6 @@ impl Rustyard {
         )
         .padding(3)
         .style(style::segments);
-        let lang_segment = |c: LanguageChoice| {
-            let font = match c {
-                LanguageChoice::System => t.ui_font(),
-                LanguageChoice::En => style::ui_font(Locale::En),
-                LanguageChoice::Ru => style::ui_font(Locale::Ru),
-                LanguageChoice::Uk => style::ui_font(Locale::Uk),
-                LanguageChoice::ZhCn => style::ui_font(Locale::ZhCn),
-                LanguageChoice::Ja => style::ui_font(Locale::Ja),
-            };
-            button(text(t.language_choice(c)).size(13).font(font))
-                .padding([5, 14])
-                .style(style::segment(self.config.language == c))
-                .on_press(Message::SetLanguage(c))
-        };
-        let mut lang_buttons = row![].spacing(2);
-        for c in LanguageChoice::ALL {
-            lang_buttons = lang_buttons.push(lang_segment(c));
-        }
-        let lang_segments = container(lang_buttons.wrap()).padding(3).style(style::segments);
         let lang_note = if self.config.language == LanguageChoice::System {
             t.settings_lang_follows_system(self.system_locale.native_name())
         } else {
@@ -186,15 +167,13 @@ impl Rustyard {
             caps(t, t.settings_appearance()),
             group(vec![
                 setting(t.settings_theme().into(), vec![], Some(segments.into())),
-                column![
-                    column![
-                        text(t.settings_language()).size(14.5).font(t.semibold_font()),
-                        muted(t, lang_note).size(12),
-                    ]
-                    .spacing(2),
-                    lang_segments,
-                ]
-                .spacing(8)
+                mouse_area(setting(
+                    t.settings_language().into(),
+                    vec![muted(t, lang_note).size(12)],
+                    Some(language_menu::picker(t, self.config.language)),
+                ))
+                .interaction(mouse::Interaction::Pointer)
+                .on_press(Message::LanguageMenu(language_menu::Action::Open))
                 .into(),
             ]),
             Space::new().height(4),

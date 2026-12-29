@@ -67,10 +67,13 @@ impl Screen {
 pub(super) fn catalog(index: &Index) -> Value {
     json!({
         "ok":true,
+        "diff":["--diff RUN_OR_PNG","--tolerance 0","--fail-on-diff"],
         "screens":Screen::value_variants().iter().map(|s|s.name()).collect::<Vec<_>>(),
         "locales":Locale::ALL.map(|l|l.code()),
+        "doctor":["--doctor","--fail-on-issues"],
         "themes":["light","dark"],
         "steps":["click:LABEL","at:X,Y","scroll:PIXELS","back","cancel"],
+        "capture":["--capture LABEL","--occurrence 1","--parent 1","--padding 6"],
         "examples":["--screen settings --locale ru","--screen card --app ripgrep --step scroll:500","--screen search --query editor","--screen batch --step cancel"],
         "apps":index.every_app().map(|a|a.id()).collect::<Vec<_>>()
     })
@@ -179,13 +182,37 @@ impl Run {
             let name = Screen::current(&app).name();
             self.step(&app, name, &format!("{:02}-{name}", i + 1))?;
         }
+        if self.opts.capture.is_some() {
+            let name = Screen::current(&app).name();
+            self.reveal(&mut app, name)?;
+        }
         Ok(())
+    }
+
+    pub(super) fn click_target(&mut self, app: &mut Rustyard, label: &str) -> Result<Rectangle, String> {
+        if Screen::current(app) == Screen::Settings
+            && app.language_menu.is_none()
+            && LanguageChoice::ALL.into_iter().any(|choice| {
+                choice != LanguageChoice::System
+                    && choice != app.config.language
+                    && app.t().language_choice(choice) == label
+            })
+        {
+            self.open_languages(app, &format!("{:02}-languages", self.frames.len()))?;
+        }
+        if app.language_menu.is_some()
+            && let Ok(target) = self.geometry.target(label, None, 0)
+        {
+            let frame = format!("{:02}-language-scroll", self.frames.len());
+            self.reveal_target(app, "settings", label, target, &frame)?;
+        }
+        self.geometry.locate(label, Rectangle::with_size(self.size))
     }
 
     fn interact(&mut self, app: &mut Rustyard, step: &str) -> Result<(), String> {
         let area = Rectangle::with_size(self.size);
         let point = match step.split_once(':') {
-            Some(("click", label)) => self.geometry.locate(label, area)?.center(),
+            Some(("click", label)) => self.click_target(app, label)?.center(),
             Some(("at", xy)) => parse_point(xy, area)?,
             Some(("scroll", pixels)) => {
                 let y = pixels

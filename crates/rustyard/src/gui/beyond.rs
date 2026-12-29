@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn beyond_strings_localize_across_all_locales() {
-        let (en, zh, ja, ru) = (
+        let (en, zh, ja, ru, uk) = (
             I18n::new(Locale::En),
             I18n::new(Locale::ZhCn),
             I18n::new(Locale::Ja),
@@ -213,16 +213,19 @@ mod tests {
         assert_eq!(zh.beyond_title(), "Rust 之外");
         assert_eq!(ja.beyond_title(), "Rust 以外");
         assert_eq!(ru.beyond_title(), "Кроме Rust");
+        assert_eq!(uk.beyond_title(), "За межами Rust");
 
         assert_eq!(en.beyond_heading("Zig"), "Apps written in Zig");
         assert_eq!(zh.beyond_heading("Zig"), "Zig 编写的应用");
         assert_eq!(ja.beyond_heading("Zig"), "Zig 製アプリ");
         assert_eq!(ru.beyond_heading("Zig"), "Приложения на Zig");
+        assert_eq!(uk.beyond_heading("Zig"), "Застосунки, написані мовою Zig");
 
         assert_eq!(en.beyond_also_in("Zig"), "Also in Zig");
         assert_eq!(zh.beyond_also_in("Zig"), "另见 Zig");
         assert_eq!(ja.beyond_also_in("Zig"), "Zig の該当アプリ");
         assert_eq!(ru.beyond_also_in("Zig"), "Также на Zig");
+        assert_eq!(uk.beyond_also_in("Zig"), "Також у Zig");
 
         assert_eq!(en.common_partly_rust_pct("Zig", 40), "Partly Zig · 40%");
         assert_eq!(zh.common_partly_rust_pct("Zig", 40), "部分 Zig · 40%");
